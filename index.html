@@ -133,9 +133,9 @@ document.getElementById("layers").onclick = () => {
   onSat = !onSat; document.getElementById("layers").textContent = onSat ? "SAT" : "TOPO";
 };
 
-const baseStyle = { color:"#ffea00", weight:1.6, fill:true, fillOpacity:0.02 };
-const zw = w => map.getZoom() < MERGE_ZOOM ? Math.max(0.8, w * 0.6) : w;
-const pubStyle  = { color:"#3ddc84", weight:2, fill:true, fillOpacity:0.12 };
+const baseStyle = { color:"#2e2e2e", opacity:0.95, weight:2.4, fill:true, fillColor:"#2e2e2e", fillOpacity:0.02 };
+const zw = w => map.getZoom() < MERGE_ZOOM ? Math.max(1.4, w * 0.75) : w;
+const pubStyle  = { color:"#3ddc84", weight:2.6, fill:true, fillOpacity:0.12 };
 function isPublicish(p) {
   const o = ((p.OWNERNME1 || "") + " " + (p.OWNERNME2 || "")).toUpperCase();
   return /\b(STATE OF WI|WI DNR|DNR|DEPT OF NATURAL|COUNTY|UNITED STATES|USA|FOREST|TOWN OF|VILLAGE OF|CITY OF)\b/.test(o);
