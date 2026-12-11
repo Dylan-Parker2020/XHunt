@@ -114,7 +114,9 @@
 <script>
 // ---------- Map + parcels ----------
 const PARCELS_URL = "https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0";
-const MIN_ZOOM = 13;
+const MIN_ZOOM = 11;      // property lines appear from here
+const MERGE_ZOOM = 13;    // same-owner parcels are merged from here in (too slow further out)
+const fastDraw = L.canvas({ padding:0.3, tolerance:6 });
 const DIRS = ["N","NE","E","SE","S","SW","W","NW"];
 
 const map = L.map("map", { zoomControl:false }).setView([44.6, -89.9], 7);
@@ -132,6 +134,7 @@ document.getElementById("layers").onclick = () => {
 };
 
 const baseStyle = { color:"#ffea00", weight:1.6, fill:true, fillOpacity:0.02 };
+const zw = w => map.getZoom() < MERGE_ZOOM ? Math.max(0.8, w * 0.6) : w;
 const pubStyle  = { color:"#3ddc84", weight:2, fill:true, fillOpacity:0.12 };
 function isPublicish(p) {
   const o = ((p.OWNERNME1 || "") + " " + (p.OWNERNME2 || "")).toUpperCase();
@@ -144,13 +147,14 @@ let selected = null;
 // Raw parcels are loaded invisibly; what you see is ownerLayer, where touching parcels
 // with the same owner are merged into one shape.
 const parcels = L.esri.featureLayer({
-  url: PARCELS_URL, minZoom: MIN_ZOOM, simplifyFactor: 0.35, precision: 6, interactive: false,
+  url: PARCELS_URL, minZoom: MIN_ZOOM, simplifyFactor: 0.5, precision: 6, interactive: false, renderer: fastDraw,
   fields: ["OBJECTID","PARCELID","OWNERNME1","OWNERNME2","SITEADRESS","PLACENAME","CONAME","GISACRES","ASSDACRES","DEEDACRES"],
   style: () => ({ stroke:false, fill:false })
 }).addTo(map);
 
 const ownerLayer = L.geoJSON(null, {
-  style: f => f.properties._public ? pubStyle : baseStyle,
+  renderer: fastDraw,
+  style: f => { const st = f.properties._public ? pubStyle : baseStyle; return Object.assign({}, st, { weight:zw(st.weight) }); },
   onEachFeature: (f, layer) => layer.on("click", e => { L.DomEvent.stopPropagation(e); onOwnerClick(layer, e.latlng); })
 }).addTo(map);
 
@@ -174,7 +178,7 @@ function unionGroup(feats) {
   return u;
 }
 
-function dissolve(features) {
+function dissolve(features, merge = true) {
   const groups = new Map();
   features.forEach(f => {
     if (!f || !f.geometry || !/Polygon/.test(f.geometry.type)) return;
@@ -194,6 +198,7 @@ function dissolve(features) {
       _counties:[...new Set(list.map(f => f.properties.CONAME).filter(Boolean))],
       _ids:list.map(f => f.properties.PARCELID).filter(Boolean)
     };
+    if (!merge) { list.forEach(f => out.push({ type:"Feature", geometry:f.geometry, properties:Object.assign({}, props, { _count:1, _acres:Number(f.properties.GISACRES) || Number(f.properties.ASSDACRES) || 0, _addrs:[f.properties.SITEADRESS, f.properties.PLACENAME].filter(Boolean).length ? [[f.properties.SITEADRESS, f.properties.PLACENAME].filter(Boolean).join(", ")] : [], _ids:[f.properties.PARCELID].filter(Boolean) }) })); return; }
     if (list.length === 1 || !window.turf) { list.forEach(f => out.push({ type:"Feature", geometry:f.geometry, properties:Object.assign({}, props, list.length > 1 ? { _count:1 } : {}) })); return; }
     const ck = k + "#" + list.map(f => f.properties.OBJECTID).sort().join(",");
     let geom = unionCache.get(ck);
@@ -213,10 +218,10 @@ function refreshOwners() {
     let feats = [];
     if (!navigator.onLine && offlineFeats.length) feats = offlineFeats;
     else if (map.getZoom() >= MIN_ZOOM) {
-      const view = map.getBounds().pad(0.5);
+      const view = map.getBounds().pad(map.getZoom() >= MERGE_ZOOM ? 0.5 : 0.1);
       parcels.eachFeature(l => { try { if (l.getBounds().intersects(view)) feats.push(l.feature); } catch (e) {} });
     }
-    if (feats.length) ownerLayer.addData(dissolve(feats));
+    if (feats.length) ownerLayer.addData(dissolve(feats, map.getZoom() >= MERGE_ZOOM || (!navigator.onLine && offlineFeats.length)));
     if (unionCache.size > 3000) unionCache.clear();
   }, 150);
 }
