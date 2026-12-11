@@ -107,6 +107,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
 <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"></script>
+<script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -140,25 +141,103 @@ const fmt = v => (v === null || v === undefined || v === "") ? "—" : v;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
 let selected = null;
+// Raw parcels are loaded invisibly; what you see is ownerLayer, where touching parcels
+// with the same owner are merged into one shape.
 const parcels = L.esri.featureLayer({
-  url: PARCELS_URL, minZoom: MIN_ZOOM, simplifyFactor: 0.35, precision: 6,
+  url: PARCELS_URL, minZoom: MIN_ZOOM, simplifyFactor: 0.35, precision: 6, interactive: false,
   fields: ["OBJECTID","PARCELID","OWNERNME1","OWNERNME2","SITEADRESS","PLACENAME","CONAME","GISACRES","ASSDACRES","DEEDACRES"],
-  style: f => isPublicish(f.properties) ? pubStyle : baseStyle
+  style: () => ({ stroke:false, fill:false })
 }).addTo(map);
 
-parcels.on("click", e => {
-  if (placing) { placePin(e.latlng); return; }
-  const p = e.layer.feature.properties;
-  if (selected) parcels.resetStyle(selected);
-  selected = e.layer; e.layer.setStyle({ color:"#ff8c1a", weight:3.5, fillOpacity:0.18 });
-  const acres = p.GISACRES ? Number(p.GISACRES).toFixed(2) : (p.ASSDACRES || p.DEEDACRES || "—");
+const ownerLayer = L.geoJSON(null, {
+  style: f => f.properties._public ? pubStyle : baseStyle,
+  onEachFeature: (f, layer) => layer.on("click", e => { L.DomEvent.stopPropagation(e); onOwnerClick(layer, e.latlng); })
+}).addTo(map);
+
+const ownerKey = p => [p.OWNERNME1, p.OWNERNME2].map(v => String(v || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim()).join("|");
+const unionCache = new Map();
+
+function unionGroup(feats) {
+  // Merge a list of polygons. Adjacent parcels sometimes have hairline gaps, so if a plain
+  // union leaves separate pieces, retry with a 1 m grow-then-shrink to close the slivers.
+  const plain = () => feats.slice(1).reduce((acc, f) => acc ? (turf.union(acc, f) || acc) : f, feats[0]);
+  let u = null;
+  try { u = plain(); } catch (e) { u = null; }
+  if (u && u.geometry.type === "MultiPolygon") {
+    try {
+      const grown = feats.map(f => turf.buffer(f, 1, { units:"meters" }));
+      let g = grown.slice(1).reduce((acc, f) => acc ? (turf.union(acc, f) || acc) : f, grown[0]);
+      g = turf.buffer(g, -1, { units:"meters" });
+      if (g && g.geometry) u = g;
+    } catch (e) {}
+  }
+  return u;
+}
+
+function dissolve(features) {
+  const groups = new Map();
+  features.forEach(f => {
+    if (!f || !f.geometry || !/Polygon/.test(f.geometry.type)) return;
+    const k = ownerKey(f.properties || {});
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(f);
+  });
+  const out = [];
+  groups.forEach((list, k) => {
+    // de-duplicate (the same parcel can come back from more than one map cell)
+    const seen = new Set(); list = list.filter(f => { const id = f.properties.OBJECTID ?? f.id; if (seen.has(id)) return false; seen.add(id); return true; });
+    const p0 = list[0].properties;
+    const props = {
+      OWNERNME1:p0.OWNERNME1, OWNERNME2:p0.OWNERNME2, _public:isPublicish(p0), _count:list.length,
+      _acres:list.reduce((a, f) => a + (Number(f.properties.GISACRES) || Number(f.properties.ASSDACRES) || Number(f.properties.DEEDACRES) || 0), 0),
+      _addrs:[...new Set(list.map(f => [f.properties.SITEADRESS, f.properties.PLACENAME].filter(Boolean).join(", ")).filter(Boolean))],
+      _counties:[...new Set(list.map(f => f.properties.CONAME).filter(Boolean))],
+      _ids:list.map(f => f.properties.PARCELID).filter(Boolean)
+    };
+    if (list.length === 1 || !window.turf) { list.forEach(f => out.push({ type:"Feature", geometry:f.geometry, properties:Object.assign({}, props, list.length > 1 ? { _count:1 } : {}) })); return; }
+    const ck = k + "#" + list.map(f => f.properties.OBJECTID).sort().join(",");
+    let geom = unionCache.get(ck);
+    if (!geom) { const u = unionGroup(list); geom = u ? u.geometry : null; if (geom) unionCache.set(ck, geom); }
+    if (geom) out.push({ type:"Feature", geometry:geom, properties:props });
+    else list.forEach(f => out.push({ type:"Feature", geometry:f.geometry, properties:props }));
+  });
+  return out;
+}
+
+let offlineFeats = [], ownerTimer = null;
+function refreshOwners() {
+  clearTimeout(ownerTimer);
+  ownerTimer = setTimeout(() => {
+    if (selected) selected = null;
+    ownerLayer.clearLayers();
+    let feats = [];
+    if (!navigator.onLine && offlineFeats.length) feats = offlineFeats;
+    else if (map.getZoom() >= MIN_ZOOM) {
+      const view = map.getBounds().pad(0.5);
+      parcels.eachFeature(l => { try { if (l.getBounds().intersects(view)) feats.push(l.feature); } catch (e) {} });
+    }
+    if (feats.length) ownerLayer.addData(dissolve(feats));
+    if (unionCache.size > 3000) unionCache.clear();
+  }, 150);
+}
+parcels.on("load", refreshOwners);
+map.on("moveend", refreshOwners);
+map.on("zoomend", () => { if (map.getZoom() < MIN_ZOOM) ownerLayer.clearLayers(); });
+
+function onOwnerClick(layer, latlng) {
+  if (placing) { placePin(latlng); return; }
+  const p = layer.feature.properties;
+  if (selected) ownerLayer.resetStyle(selected);
+  selected = layer; layer.setStyle({ color:"#ff8c1a", weight:3.5, fillOpacity:0.18 });
+  const acres = p._acres ? p._acres.toFixed(p._acres >= 10 ? 1 : 2) : "—";
+  const addrs = p._addrs.slice(0, 4).map(a => esc(a)).join("<br>") + (p._addrs.length > 4 ? `<br>+${p._addrs.length - 4} more` : "");
+  const ids = p._ids.length <= 3 ? p._ids.join(", ") : `${p._ids.slice(0, 3).join(", ")} +${p._ids.length - 3} more`;
   openSheet("info",
     `<h2>${esc(fmt(p.OWNERNME1))}</h2>${p.OWNERNME2 ? `<div class="row">${esc(p.OWNERNME2)}</div>` : ""}
-     <div class="row">📍 ${esc(fmt(p.SITEADRESS))}${p.PLACENAME ? ", " + esc(p.PLACENAME) : ""}</div>
-     <div class="row">📐 ${acres} acres · ${esc(fmt(p.CONAME))} County</div>
-     <div class="row" style="font-size:12px;opacity:.7">Parcel ${esc(fmt(p.PARCELID))}</div>`);
-  L.DomEvent.stopPropagation(e);
-});
+     <div class="row">📐 <b>${acres} acres</b>${p._count > 1 ? ` across ${p._count} parcels` : ""} · ${esc(p._counties.join(", ") || "—")} County</div>
+     ${addrs ? `<div class="row">📍 ${addrs}</div>` : ""}
+     <div class="row" style="font-size:12px;opacity:.7">Parcel${p._ids.length > 1 ? "s" : ""} ${esc(ids || "—")}</div>`);
+}
 
 function updateHint() {
   const h = document.getElementById("hint");
@@ -174,7 +253,7 @@ function openSheet(id, html) {
 }
 function closeSheets() {
   ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet"].forEach(s => document.getElementById(s).style.display = "none");
-  if (selected) { parcels.resetStyle(selected); selected = null; }
+  if (selected) { ownerLayer.resetStyle(selected); selected = null; }
   clearCone();
 }
 document.querySelectorAll(".sheet .close").forEach(b => b.onclick = closeSheets);
@@ -602,16 +681,12 @@ function showOffline(msg) {
 document.getElementById("offBtn").onclick = () => document.getElementById("offSheet").style.display === "block" ? closeSheets() : showOffline();
 
 // When there's no signal, draw the saved property lines instead of the live ones.
-let offlineLayer = null;
 async function loadOfflineParcels() {
-  if (offlineLayer) { map.removeLayer(offlineLayer); offlineLayer = null; }
-  if (navigator.onLine || !areas.length || !window.caches) { document.getElementById("offBadge").style.display = "none"; return; }
+  offlineFeats = [];
+  if (navigator.onLine || !areas.length || !window.caches) { document.getElementById("offBadge").style.display = "none"; refreshOwners(); return; }
   const cache = await caches.open("huntmap-parcels-v1"); const feats = [];
   for (const a of areas) { const r = await cache.match(`/offline-parcels/${a.id}.json`); if (r) feats.push(...(await r.json()).features); }
-  offlineLayer = L.geoJSON({ type:"FeatureCollection", features:feats }, {
-    style: f => isPublicish(f.properties) ? pubStyle : baseStyle,
-    onEachFeature: (f, layer) => layer.on("click", e => { L.DomEvent.stopPropagation(e); parcels.fire("click", { layer, latlng:e.latlng }); })
-  }).addTo(map);
+  offlineFeats = feats; refreshOwners();
   document.getElementById("offBadge").style.display = "block";
 }
 window.addEventListener("online", loadOfflineParcels);

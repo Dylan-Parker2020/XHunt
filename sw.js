@@ -1,5 +1,5 @@
 // Hunt Map service worker: lets the app open and show saved maps with no signal.
-const SHELL = "huntmap-shell-v2";
+const SHELL = "huntmap-shell-v3";
 const TILES = "huntmap-tiles-v1";
 const PARCELS = "huntmap-parcels-v1";
 const SHELL_FILES = [
@@ -8,7 +8,8 @@ const SHELL_FILES = [
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
   "https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js",
-  "https://unpkg.com/suncalc@1.9.0/suncalc.js"
+  "https://unpkg.com/suncalc@1.9.0/suncalc.js",
+  "https://unpkg.com/@turf/turf@6.5.0/turf.min.js"
 ];
 
 self.addEventListener("install", e => {

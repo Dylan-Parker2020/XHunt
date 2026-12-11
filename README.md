@@ -6,7 +6,7 @@ A free hunting map for Wisconsin that runs on your phone. It shows property line
 
 ## Features
 
-- **Property lines and owners**: Wisconsin's statewide parcel map shown over satellite or topo maps. Tap any parcel to see the owner, address, acreage and county. Land that looks public (DNR, county, federal, town) is outlined in green. Lines appear once you zoom in.
+- **Property lines and owners**: Wisconsin's statewide parcel map shown over satellite or topo maps. Touching parcels with the same owner are merged into one outline. Tap it to see the owner, total acreage, number of parcels, addresses and county. Land that looks public (DNR, county, federal, town) is outlined in green. Lines appear once you zoom in.
 - **Stands and trail cameras**: tap **＋** or press and hold on the map to drop a pin. Each pin has a name, notes, the winds that suit it, a directions link, and options to edit, move or delete it.
 - **Wind**: shows the current wind direction, speed and temperature, plus a 12-hour outlook. Each stand gets a green ring when the wind is right and a red ring when it's wrong, and tapping a stand draws a scent cone. Use 🌬️ to turn the wind layer on or off.
 - **Weather (⛅)**: forecast for today and tomorrow with highs and lows, rain and snow, wind and gusts, and an hour-by-hour list.
