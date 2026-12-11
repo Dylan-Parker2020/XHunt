@@ -114,7 +114,7 @@
 <script>
 // ---------- Map + parcels ----------
 const PARCELS_URL = "https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels_DB/FeatureServer/0";
-const MIN_ZOOM = 15;
+const MIN_ZOOM = 13;
 const DIRS = ["N","NE","E","SE","S","SW","W","NW"];
 
 const map = L.map("map", { zoomControl:false }).setView([44.6, -89.9], 7);
@@ -163,7 +163,7 @@ function unionGroup(feats) {
   const plain = () => feats.slice(1).reduce((acc, f) => acc ? (turf.union(acc, f) || acc) : f, feats[0]);
   let u = null;
   try { u = plain(); } catch (e) { u = null; }
-  if (u && u.geometry.type === "MultiPolygon") {
+  if (u && u.geometry.type === "MultiPolygon" && map.getZoom() >= 15) { // the gap-closing retry is slow, so only do it zoomed in
     try {
       const grown = feats.map(f => turf.buffer(f, 1, { units:"meters" }));
       let g = grown.slice(1).reduce((acc, f) => acc ? (turf.union(acc, f) || acc) : f, grown[0]);
