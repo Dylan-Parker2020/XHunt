@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>WI Hunt Map</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hunt Map">
+<meta name="theme-color" content="#1f2a1c">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#1f2a1c; --fg:#f4f1e8; --accent:#ff8c1a; --card:rgba(31,42,28,.95); --good:#3ddc84; --bad:#ff5a4f; }
+  html,body { margin:0; height:100%; background:var(--bg); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--fg); }
+  #map { position:absolute; inset:0; }
+  .btn { position:absolute; z-index:1000; background:var(--card); color:var(--fg); border:none; border-radius:12px;
+         width:52px; height:52px; font-size:22px; box-shadow:0 2px 8px rgba(0,0,0,.4); cursor:pointer; }
+  .btn.on { background:var(--accent); color:#1f2a1c; }
+  #locate { right:14px; bottom:calc(env(safe-area-inset-bottom) + 150px); }
+  #layers { right:14px; bottom:calc(env(safe-area-inset-bottom) + 210px); font-size:13px; font-weight:700; }
+  #addPin { right:14px; bottom:calc(env(safe-area-inset-bottom) + 270px); font-size:26px; }
+  #windToggle { right:14px; bottom:calc(env(safe-area-inset-bottom) + 330px); font-size:22px; }
+  #wind.hidden { display:none; }
+  #campBtn { right:14px; bottom:calc(env(safe-area-inset-bottom) + 450px); font-size:22px; }
+  #campBtn.on { background:var(--good); }
+  .code { font-size:28px; font-weight:800; letter-spacing:3px; color:var(--accent); text-align:center; margin:8px 0; }
+  #offBtn { left:14px; bottom:calc(env(safe-area-inset-bottom) + 150px); font-size:22px; }
+  #offBadge { position:absolute; z-index:1000; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 160px);
+              background:#5a1f1c; color:#ffd8d4; padding:6px 12px; border-radius:16px; font-size:13px; display:none; }
+  #legal { font-size:12px; margin-top:2px; opacity:.9; }
+  #legal.open { color:var(--good); } #legal.closed { color:#ffb3ad; }
+  .sunBox { background:#111a10; border-radius:10px; padding:8px 10px; margin:0 0 10px; font-size:14px; line-height:1.6; }
+  .sunBox b { color:var(--accent); }
+  .logList { font-size:13px; margin-top:8px; }
+  .logList > div { padding:6px 0; border-bottom:1px solid #2c3829; display:flex; justify-content:space-between; gap:8px; }
+  .logList .del { background:none; border:none; color:#ff8a80; font-size:16px; }
+  .stat { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; margin:8px 0; }
+  .stat div { background:#111a10; border-radius:8px; padding:6px 0; } .stat b { display:block; font-size:20px; color:var(--accent); }
+  .windTbl { width:100%; font-size:13px; border-collapse:collapse; margin-top:6px; }
+  .windTbl td { padding:3px 4px; border-bottom:1px solid #2c3829; }
+  .bar { height:8px; background:var(--good); border-radius:4px; }
+  .cnt { display:flex; align-items:center; gap:8px; margin:4px 0 8px; }
+  .cnt button { width:40px; height:40px; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); font-size:20px; }
+  .cnt span { min-width:28px; text-align:center; font-size:18px; font-weight:700; }
+  #wxBtn { right:14px; bottom:calc(env(safe-area-inset-bottom) + 390px); font-size:22px; }
+  .wxTabs { display:flex; gap:6px; margin:6px 0 10px; }
+  .wxTabs button { flex:1; padding:9px 0; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); font-size:15px; }
+  .wxTabs button.sel { background:var(--accent); color:#1f2a1c; border-color:var(--accent); font-weight:700; }
+  .wxTop { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .wxTop .ico { font-size:40px; }
+  .wxTop .hi { font-size:26px; font-weight:700; }
+  .wxGrid { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; font-size:14px; margin-bottom:10px; }
+  .wxHours { font-size:13px; border-top:1px solid #445; }
+  .wxHours div { display:grid; grid-template-columns:52px 28px 44px 1fr 44px; gap:4px; padding:4px 0; border-bottom:1px solid #2c3829; align-items:center; }
+  #hint { position:absolute; z-index:1000; top:calc(env(safe-area-inset-top) + 10px); left:50%; transform:translateX(-50%);
+          background:var(--card); padding:8px 14px; border-radius:20px; font-size:14px; white-space:nowrap; }
+  #wind { position:absolute; z-index:1000; top:calc(env(safe-area-inset-top) + 10px); left:10px;
+          background:var(--card); border-radius:14px; padding:8px 12px; font-size:13px; min-width:120px;
+          box-shadow:0 2px 8px rgba(0,0,0,.4); cursor:pointer; }
+  #wind .big { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:700; }
+  #wind .arrow { display:inline-block; font-size:22px; transition:transform .4s; color:#7cc8ff; }
+  #wind .hours { display:none; margin-top:6px; font-size:12px; line-height:1.6; }
+  #wind.open .hours { display:block; }
+  #hint.down { top:calc(env(safe-area-inset-top) + 62px); }
+  .sheet { position:absolute; z-index:1001; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px);
+           background:var(--card); border-radius:14px; padding:14px 16px; font-size:15px; line-height:1.4;
+           box-shadow:0 2px 10px rgba(0,0,0,.5); display:none; max-height:70vh; overflow:auto; }
+  .sheet h2 { margin:0 0 4px; font-size:18px; color:var(--accent); }
+  .sheet .row { opacity:.9; }
+  .sheet .close { position:absolute; top:6px; right:10px; background:none; border:none; color:var(--fg); font-size:24px; }
+  .sheet input, .sheet textarea { width:100%; box-sizing:border-box; font-size:16px; padding:8px; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); margin:4px 0 8px; }
+  .seg { display:flex; gap:6px; margin:4px 0 10px; }
+  .seg button, .dirs button { flex:1; padding:9px 0; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); font-size:15px; }
+  .seg button.sel, .dirs button.sel { background:var(--accent); color:#1f2a1c; border-color:var(--accent); font-weight:700; }
+  .dirs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:4px 0 10px; }
+  .actions { display:flex; gap:8px; margin-top:6px; }
+  .actions button { flex:1; padding:11px; border-radius:10px; border:none; font-size:16px; font-weight:700; }
+  .primary { background:var(--accent); color:#1f2a1c; }
+  .danger { background:#5a1f1c; color:#ffd8d4; }
+  .ghost { background:#33402e; color:var(--fg); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:13px; font-weight:700; margin-top:4px; }
+  .badge.good { background:var(--good); color:#0d2014; } .badge.bad { background:var(--bad); color:#2a0b08; }
+  .pin { font-size:24px; line-height:1; text-shadow:0 0 3px #000,0 0 6px #000; }
+  .leaflet-control-attribution { font-size:9px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="wind"><div class="big"><span class="arrow" id="windArrow">↓</span><span id="windText">Wind…</span></div><div id="legal"></div><div class="hours" id="windHours"></div></div>
+<div id="hint">Zoom in to see property lines</div>
+<button id="campBtn" class="btn" aria-label="Shared hunting camp">👥</button>
+<button id="wxBtn" class="btn" aria-label="Weather forecast">⛅</button>
+<button id="windToggle" class="btn on" aria-label="Wind on or off">🌬️</button>
+<button id="addPin" class="btn" aria-label="Add stand or camera">＋</button>
+<button id="layers" class="btn" aria-label="Switch basemap">SAT</button>
+<button id="locate" class="btn" aria-label="Show my location">◎</button>
+<button id="offBtn" class="btn" aria-label="Offline maps">⬇️</button>
+<div id="offBadge">Offline: showing saved areas</div>
+<div id="info" class="sheet"><button class="close">×</button><div class="body"></div></div>
+<div id="pinSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
+<div id="campSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
+<div id="logSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
+<div id="offSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
+<div id="wxSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
+<script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ---------- Map + parcels ----------
+const PARCELS_URL = "https://services3.arcgis.com/n6uYoouQZW75n5WI/arcgis/rest/services/Wisconsin_Statewide_Parcels/FeatureServer/0";
+const MIN_ZOOM = 15;
+const DIRS = ["N","NE","E","SE","S","SW","W","NW"];
+
+const map = L.map("map", { zoomControl:false }).setView([44.6, -89.9], 7);
+L.control.zoom({ position:"topright" }).addTo(map);
+
+const satellite = L.layerGroup([
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, crossOrigin:true, attribution:"Imagery © Esri · Parcels © WI SCO/WLIP · Weather Open-Meteo" }),
+  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, crossOrigin:true })
+]);
+const topo = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, crossOrigin:true, attribution:"Map © Esri" });
+let onSat = true; satellite.addTo(map);
+document.getElementById("layers").onclick = () => {
+  if (onSat) { map.removeLayer(satellite); topo.addTo(map); } else { map.removeLayer(topo); satellite.addTo(map); }
+  onSat = !onSat; document.getElementById("layers").textContent = onSat ? "SAT" : "TOPO";
+};
+
+const baseStyle = { color:"#ffea00", weight:1.6, fill:true, fillOpacity:0.02 };
+const pubStyle  = { color:"#3ddc84", weight:2, fill:true, fillOpacity:0.12 };
+function isPublicish(p) {
+  const o = ((p.OWNERNME1 || "") + " " + (p.OWNERNME2 || "")).toUpperCase();
+  return /\b(STATE OF WI|WI DNR|DNR|DEPT OF NATURAL|COUNTY|UNITED STATES|USA|FOREST|TOWN OF|VILLAGE OF|CITY OF)\b/.test(o);
+}
+const fmt = v => (v === null || v === undefined || v === "") ? "—" : v;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+let selected = null;
+const parcels = L.esri.featureLayer({
+  url: PARCELS_URL, minZoom: MIN_ZOOM, simplifyFactor: 0.35, precision: 6,
+  fields: ["OBJECTID","PARCELID","OWNERNME1","OWNERNME2","SITEADRESS","PLACENAME","CONAME","GISACRES","ASSDACRES","DEEDACRES"],
+  style: f => isPublicish(f.properties) ? pubStyle : baseStyle
+}).addTo(map);
+
+parcels.on("click", e => {
+  if (placing) { placePin(e.latlng); return; }
+  const p = e.layer.feature.properties;
+  if (selected) parcels.resetStyle(selected);
+  selected = e.layer; e.layer.setStyle({ color:"#ff8c1a", weight:3.5, fillOpacity:0.18 });
+  const acres = p.GISACRES ? Number(p.GISACRES).toFixed(2) : (p.ASSDACRES || p.DEEDACRES || "—");
+  openSheet("info",
+    `<h2>${esc(fmt(p.OWNERNME1))}</h2>${p.OWNERNME2 ? `<div class="row">${esc(p.OWNERNME2)}</div>` : ""}
+     <div class="row">📍 ${esc(fmt(p.SITEADRESS))}${p.PLACENAME ? ", " + esc(p.PLACENAME) : ""}</div>
+     <div class="row">📐 ${acres} acres · ${esc(fmt(p.CONAME))} County</div>
+     <div class="row" style="font-size:12px;opacity:.7">Parcel ${esc(fmt(p.PARCELID))}</div>`);
+  L.DomEvent.stopPropagation(e);
+});
+
+function updateHint() {
+  const h = document.getElementById("hint");
+  h.style.display = map.getZoom() < MIN_ZOOM ? "block" : "none";
+}
+map.on("zoomend", updateHint); updateHint();
+
+// ---------- Sheets ----------
+function openSheet(id, html) {
+  ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet"].forEach(s => document.getElementById(s).style.display = "none");
+  const el = document.getElementById(id);
+  el.querySelector(".body").innerHTML = html; el.style.display = "block";
+}
+function closeSheets() {
+  ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet"].forEach(s => document.getElementById(s).style.display = "none");
+  if (selected) { parcels.resetStyle(selected); selected = null; }
+  clearCone();
+}
+document.querySelectorAll(".sheet .close").forEach(b => b.onclick = closeSheets);
+
+// ---------- GPS ----------
+let meMarker = null, meCircle = null, following = false, myLatLng = null;
+document.getElementById("locate").onclick = () => { following = true; map.locate({ watch:true, enableHighAccuracy:true }); };
+map.on("locationfound", e => {
+  myLatLng = e.latlng;
+  if (!meMarker) {
+    meMarker = L.circleMarker(e.latlng, { radius:8, color:"#fff", weight:3, fillColor:"#1a8cff", fillOpacity:1 }).addTo(map);
+    meCircle = L.circle(e.latlng, { radius:e.accuracy, color:"#1a8cff", weight:1, fillOpacity:0.1 }).addTo(map);
+  } else { meMarker.setLatLng(e.latlng); meCircle.setLatLng(e.latlng).setRadius(e.accuracy); }
+  if (following) { map.setView(e.latlng, Math.max(map.getZoom(), 16)); following = false; loadWind(); }
+});
+map.on("locationerror", e => alert("Couldn't get your location: " + e.message));
+
+// ---------- Wind (Open-Meteo, free, no key) ----------
+let wind = null; // { dir (deg, FROM), speed, gust }
+const toDir = deg => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+let windTimer = null;
+async function loadWind() {
+  const c = myLatLng || map.getCenter();
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(3)}&longitude=${c.lng.toFixed(3)}`
+      + `&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m`
+      + `&hourly=wind_speed_10m,wind_direction_10m&forecast_hours=12`
+      + `&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=auto`;
+    const r = await fetch(url); const d = await r.json();
+    const cur = d.current;
+    wind = { dir:cur.wind_direction_10m, speed:cur.wind_speed_10m, gust:cur.wind_gusts_10m };
+    document.getElementById("windArrow").style.transform = `rotate(${wind.dir}deg)`; // ↓ points where wind blows TO
+    document.getElementById("windText").textContent = `${toDir(wind.dir)} ${Math.round(wind.speed)} mph · ${Math.round(cur.temperature_2m)}°`;
+    const hrs = d.hourly.time.slice(0, 12).map((t, i) => {
+      const h = new Date(t).toLocaleTimeString([], { hour:"numeric" });
+      return `${h}: <b>${toDir(d.hourly.wind_direction_10m[i])}</b> ${Math.round(d.hourly.wind_speed_10m[i])} mph`;
+    });
+    document.getElementById("windHours").innerHTML = `Gusts ${Math.round(wind.gust)} mph<br>` + hrs.join("<br>");
+    refreshPinIcons();
+  } catch (err) { document.getElementById("windText").textContent = "Wind unavailable"; }
+  updateLegal();
+}
+document.getElementById("wind").onclick = () => document.getElementById("wind").classList.toggle("open");
+
+// Wind filter on/off (remembered on this phone)
+let windOn = true;
+try { windOn = localStorage.getItem("huntmap.windOn") !== "0"; } catch (e) {}
+function applyWindToggle() {
+  document.getElementById("windToggle").classList.toggle("on", windOn);
+  document.getElementById("wind").classList.toggle("hidden", !windOn);
+  if (!windOn) clearCone();
+  refreshPinIcons();
+}
+document.getElementById("windToggle").onclick = () => {
+  windOn = !windOn;
+  try { localStorage.setItem("huntmap.windOn", windOn ? "1" : "0"); } catch (e) {}
+  applyWindToggle();
+};
+map.on("moveend", () => { if (!myLatLng) { clearTimeout(windTimer); windTimer = setTimeout(loadWind, 1200); } });
+loadWind(); setInterval(loadWind, 15 * 60 * 1000);
+
+// ---------- Stands & cameras (saved on this phone) ----------
+const STORE = "huntmap.pins.v1";
+let pins = [];
+try { pins = JSON.parse(localStorage.getItem(STORE) || "[]"); } catch (e) { pins = []; }
+function savePins() { try { localStorage.setItem(STORE, JSON.stringify(pins)); } catch (e) {} }
+
+const pinLayer = L.layerGroup().addTo(map);
+const markers = {};
+function windOk(p) {
+  if (!windOn || !wind || !p.goodWinds || !p.goodWinds.length || p.type !== "stand") return null;
+  return p.goodWinds.includes(toDir(wind.dir));
+}
+function iconFor(p) {
+  const ok = windOk(p);
+  const ring = ok === null ? "" : `box-shadow:0 0 0 3px ${ok ? "#3ddc84" : "#ff5a4f"};border-radius:50%;`;
+  return L.divIcon({ className:"", iconSize:[30,30], iconAnchor:[15,15],
+    html:`<div class="pin" style="${ring}width:30px;height:30px;display:flex;align-items:center;justify-content:center">${p.type === "camera" ? "📷" : "🦌"}</div>` });
+}
+function drawPin(p) {
+  if (markers[p.id]) pinLayer.removeLayer(markers[p.id]);
+  const m = L.marker([p.lat, p.lng], { icon:iconFor(p), draggable:false }).addTo(pinLayer);
+  m.on("click", ev => { L.DomEvent.stopPropagation(ev); showPin(p.id); });
+  markers[p.id] = m;
+}
+function refreshPinIcons() { pins.forEach(p => markers[p.id] && markers[p.id].setIcon(iconFor(p))); }
+pins.forEach(drawPin);
+
+// Scent cone: where your scent drifts from a stand (downwind)
+let cone = null;
+function clearCone() { if (cone) { map.removeLayer(cone); cone = null; } }
+function drawCone(p) {
+  clearCone(); if (!wind || !windOn) return;
+  const to = (wind.dir + 180) % 360, len = 250, spread = 25; // meters, degrees
+  const pt = (b, dist) => {
+    const R = 6378137, br = b * Math.PI / 180, la = p.lat * Math.PI / 180, lo = p.lng * Math.PI / 180, dr = dist / R;
+    const la2 = Math.asin(Math.sin(la) * Math.cos(dr) + Math.cos(la) * Math.sin(dr) * Math.cos(br));
+    const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(dr) * Math.cos(la), Math.cos(dr) - Math.sin(la) * Math.sin(la2));
+    return [la2 * 180 / Math.PI, lo2 * 180 / Math.PI];
+  };
+  const ring = [[p.lat, p.lng]]; for (let b = to - spread; b <= to + spread; b += 5) ring.push(pt(b, len));
+  cone = L.polygon(ring, { color:"#ff5a4f", weight:1, fillColor:"#ff5a4f", fillOpacity:0.22, interactive:false }).addTo(map);
+}
+
+function showPin(id) {
+  const p = pins.find(x => x.id === id); if (!p) return;
+  const ok = windOk(p);
+  const badge = ok === null ? "" : `<div class="badge ${ok ? "good" : "bad"}">${ok ? "Good wind right now" : "Wrong wind right now"}</div>`;
+  openSheet("pinSheet", `
+    <h2>${p.type === "camera" ? "📷" : "🦌"} ${esc(p.name || (p.type === "camera" ? "Trail camera" : "Deer stand"))}</h2>
+    ${badge}
+    ${p.type === "stand" && p.goodWinds?.length ? `<div class="row">Best winds: ${p.goodWinds.join(", ")}</div>` : ""}
+    ${p.notes ? `<div class="row" style="white-space:pre-wrap;margin-top:6px">${esc(p.notes)}</div>` : ""}
+    <div class="row" style="font-size:12px;opacity:.7;margin-top:6px">${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
+    ${logSummary(p)}
+    <div class="actions"><button class="primary" id="pLog">📓 Log</button><button class="ghost" id="pEdit">Edit</button><button class="ghost" id="pNav">Directions</button></div>`);
+  if (p.type === "stand") drawCone(p);
+  document.getElementById("pEdit").onclick = () => editPin(p);
+  document.getElementById("pLog").onclick = () => showLog(p);
+  document.getElementById("pNav").onclick = () => window.open(`https://maps.google.com/?q=${p.lat},${p.lng}`, "_blank");
+}
+
+function editPin(p, isNew) {
+  let type = p.type, goodWinds = [...(p.goodWinds || [])];
+  openSheet("pinSheet", `
+    <h2>${isNew ? "New pin" : "Edit pin"}</h2>
+    <div class="seg"><button data-t="stand">🦌 Stand</button><button data-t="camera">📷 Camera</button></div>
+    <label>Name</label><input id="pName" value="${esc(p.name || "")}" placeholder="e.g. Ridge ladder stand">
+    <div id="windBox"><label>Good winds for this stand</label>
+      <div class="dirs">${DIRS.map(d => `<button data-d="${d}">${d}</button>`).join("")}</div></div>
+    <label>Notes</label><textarea id="pNotes" rows="3" placeholder="Sightings, card swap dates, access route…">${esc(p.notes || "")}</textarea>
+    <div class="actions"><button class="primary" id="pSave">Save</button>${isNew ? "" : `<button class="ghost" id="pMove">Move</button><button class="danger" id="pDel">Delete</button>`}</div>`);
+  const sync = () => {
+    document.querySelectorAll(".seg button").forEach(b => b.classList.toggle("sel", b.dataset.t === type));
+    document.querySelectorAll(".dirs button").forEach(b => b.classList.toggle("sel", goodWinds.includes(b.dataset.d)));
+    document.getElementById("windBox").style.display = type === "stand" ? "block" : "none";
+  };
+  document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { type = b.dataset.t; sync(); });
+  document.querySelectorAll(".dirs button").forEach(b => b.onclick = () => {
+    const d = b.dataset.d; goodWinds = goodWinds.includes(d) ? goodWinds.filter(x => x !== d) : [...goodWinds, d]; sync();
+  });
+  sync();
+  document.getElementById("pSave").onclick = () => {
+    Object.assign(p, { type, goodWinds, name:document.getElementById("pName").value.trim(), notes:document.getElementById("pNotes").value.trim() });
+    if (isNew) pins.push(p);
+    savePins(); cloudSave(p); drawPin(p); showPin(p.id);
+  };
+  if (!isNew) {
+    document.getElementById("pDel").onclick = () => {
+      if (!confirm("Delete this pin?")) return;
+      pins = pins.filter(x => x.id !== p.id); pinLayer.removeLayer(markers[p.id]); delete markers[p.id];
+      savePins(); cloudDelete(p.id); closeSheets();
+    };
+    document.getElementById("pMove").onclick = () => { closeSheets(); startPlacing(p); };
+  }
+}
+
+// Adding / moving pins: tap ＋, then tap the map (or long-press the map anytime)
+let placing = null;
+const addBtn = document.getElementById("addPin"), hint = document.getElementById("hint");
+function startPlacing(existing) {
+  placing = existing || { id:Date.now().toString(36), type:"stand", goodWinds:[] };
+  addBtn.classList.add("on"); hint.textContent = existing ? "Tap the new spot" : "Tap the map to drop a pin"; hint.style.display = "block";
+}
+function stopPlacing() { placing = null; addBtn.classList.remove("on"); hint.textContent = "Zoom in to see property lines"; updateHint(); }
+function placePin(latlng) {
+  const p = placing; stopPlacing();
+  p.lat = latlng.lat; p.lng = latlng.lng;
+  if (pins.includes(p)) { savePins(); cloudSave(p); drawPin(p); showPin(p.id); } else editPin(p, true);
+}
+addBtn.onclick = () => placing ? stopPlacing() : startPlacing();
+map.on("click", e => { if (placing) placePin(e.latlng); else closeSheets(); });
+map.on("contextmenu", e => { startPlacing(); placePin(e.latlng); }); // long-press on phones
+
+// Drop a pin right where you're standing
+document.getElementById("locate").addEventListener("dblclick", () => { if (myLatLng) { startPlacing(); placePin(myLatLng); } });
+
+applyWindToggle();
+
+// ---------- Weather forecast: today & tomorrow (Open-Meteo) ----------
+const WX = {0:["☀️","Clear"],1:["🌤️","Mostly clear"],2:["⛅","Partly cloudy"],3:["☁️","Overcast"],45:["🌫️","Fog"],48:["🌫️","Freezing fog"],
+  51:["🌦️","Light drizzle"],53:["🌦️","Drizzle"],55:["🌧️","Heavy drizzle"],56:["🌧️","Freezing drizzle"],57:["🌧️","Freezing drizzle"],
+  61:["🌧️","Light rain"],63:["🌧️","Rain"],65:["🌧️","Heavy rain"],66:["🧊","Freezing rain"],67:["🧊","Freezing rain"],
+  71:["🌨️","Light snow"],73:["🌨️","Snow"],75:["❄️","Heavy snow"],77:["🌨️","Snow grains"],80:["🌦️","Rain showers"],81:["🌧️","Rain showers"],
+  82:["⛈️","Heavy showers"],85:["🌨️","Snow showers"],86:["❄️","Heavy snow showers"],95:["⛈️","Thunderstorms"],96:["⛈️","Storms + hail"],99:["⛈️","Storms + hail"]};
+const wxOf = c => WX[c] || ["🌡️","—"];
+let wxData = null, wxDay = 0;
+const tm = t => new Date(t).toLocaleTimeString([], { hour:"numeric", minute:"2-digit" });
+
+async function loadForecast() {
+  const c = myLatLng || map.getCenter();
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${c.lat.toFixed(3)}&longitude=${c.lng.toFixed(3)}`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset`
+    + `&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,wind_direction_10m`
+    + `&forecast_days=2&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto`;
+  const r = await fetch(url); wxData = await r.json();
+}
+function renderForecast() {
+  const d = wxData.daily, i = wxDay, [ico, desc] = wxOf(d.weather_code[i]);
+  const day = d.time[i];
+  const hours = wxData.hourly.time.map((t, k) => ({ t, k })).filter(h => h.t.startsWith(day) && new Date(h.t).getHours() >= 5 && new Date(h.t).getHours() <= 20);
+  const now = Date.now();
+  const rows = hours.filter(h => i > 0 || new Date(h.t).getTime() > now - 3600e3).map(({ t, k }) => {
+    const H = wxData.hourly;
+    return `<div><span>${new Date(t).toLocaleTimeString([], { hour:"numeric" })}</span><span>${wxOf(H.weather_code[k])[0]}</span>
+      <b>${Math.round(H.temperature_2m[k])}°</b><span>${toDir(H.wind_direction_10m[k])} ${Math.round(H.wind_speed_10m[k])} mph</span><span>💧${H.precipitation_probability[k] ?? 0}%</span></div>`;
+  }).join("");
+  const snow = d.snowfall_sum[i] > 0 ? `<span>❄️ Snow: ${d.snowfall_sum[i].toFixed(1)} in</span>` : "";
+  openSheet("wxSheet", `
+    <h2>Forecast</h2>
+    <div class="wxTabs"><button data-d="0" class="${i===0?"sel":""}">Today</button><button data-d="1" class="${i===1?"sel":""}">Tomorrow</button></div>
+    <div class="wxTop"><span class="ico">${ico}</span><div><div class="hi">${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°</div><div>${desc}</div></div></div>
+    ${sunBlock(new Date(day + "T12:00:00"))}
+    <div class="wxGrid">
+      <span>💧 Precip: ${d.precipitation_probability_max[i] ?? 0}% (${d.precipitation_sum[i].toFixed(2)} in)</span>${snow}
+      <span>🌬️ Wind: ${toDir(d.wind_direction_10m_dominant[i])} ${Math.round(d.wind_speed_10m_max[i])} mph</span>
+      <span>💨 Gusts: ${Math.round(d.wind_gusts_10m_max[i])} mph</span>
+    </div>
+    <div class="wxHours">${rows || "<div>No more hours today</div>"}</div>`);
+  document.querySelectorAll(".wxTabs button").forEach(b => b.onclick = () => { wxDay = +b.dataset.d; renderForecast(); });
+}
+document.getElementById("wxBtn").onclick = async () => {
+  if (document.getElementById("wxSheet").style.display === "block") { closeSheets(); return; }
+  openSheet("wxSheet", "<h2>Forecast</h2><div class='row'>Loading…</div>");
+  try { await loadForecast(); renderForecast(); }
+  catch (e) { const dt = new Date(); dt.setDate(dt.getDate() + wxDay); openSheet("wxSheet", "<h2>Forecast</h2>" + sunBlock(dt) + "<div class='row'>Couldn't load the weather. Check your signal. Sun and moon times still work offline.</div>"); }
+};
+
+// ---------- Sun, moon & legal shooting hours ----------
+// Wisconsin deer (bow & gun): 30 min before sunrise to 20 min after sunset (Wis. Admin. Code NR 10.06(5)).
+const LEGAL_BEFORE = 30, LEGAL_AFTER = 20;
+const hm = d => (d && !isNaN(d)) ? d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }) : "—";
+function moonName(phase) {
+  const n = ["🌑 New moon","🌒 Waxing crescent","🌓 First quarter","🌔 Waxing gibbous","🌕 Full moon","🌖 Waning gibbous","🌗 Last quarter","🌘 Waning crescent"];
+  return n[Math.round(phase * 8) % 8];
+}
+function sunInfo(date) {
+  if (!window.SunCalc) return null;
+  const c = myLatLng || map.getCenter();
+  const t = SunCalc.getTimes(date, c.lat, c.lng);
+  const m = SunCalc.getMoonTimes(date, c.lat, c.lng);
+  const ill = SunCalc.getMoonIllumination(date);
+  return { sunrise:t.sunrise, sunset:t.sunset,
+           start:new Date(t.sunrise.getTime() - LEGAL_BEFORE * 60e3), end:new Date(t.sunset.getTime() + LEGAL_AFTER * 60e3),
+           moonrise:m.rise, moonset:m.set, moon:moonName(ill.phase), lit:Math.round(ill.fraction * 100) };
+}
+function sunBlock(date) {
+  const s = sunInfo(date); if (!s) return "";
+  return `<div class="sunBox">🎯 Legal shooting: <b>${hm(s.start)} – ${hm(s.end)}</b><br>
+    🌅 Sunrise ${hm(s.sunrise)} · 🌇 Sunset ${hm(s.sunset)}<br>
+    ${s.moon} (${s.lit}% lit) · Moonrise ${hm(s.moonrise)} · Moonset ${hm(s.moonset)}
+    <div style="font-size:11px;opacity:.7;margin-top:2px">WI deer hours: ${LEGAL_BEFORE} min before sunrise to ${LEGAL_AFTER} min after sunset. Check DNR regs for your zone and season.</div></div>`;
+}
+function updateLegal() {
+  const s = sunInfo(new Date()), el = document.getElementById("legal"); if (!s) return;
+  const now = Date.now(), open = now >= s.start && now <= s.end;
+  el.className = open ? "open" : "closed";
+  el.textContent = `🎯 ${open ? "Legal now" : "Closed"} · ${hm(s.start)}–${hm(s.end)}`;
+}
+updateLegal(); setInterval(updateLegal, 60e3);
+
+// ---------- Harvest & sightings log (per stand / camera) ----------
+function logSummary(p) {
+  const L_ = p.log || []; if (!L_.length) return "";
+  const deer = L_.reduce((a, e) => a + (e.bucks || 0) + (e.does || 0), 0), harv = L_.filter(e => e.kind === "harvest").length;
+  return `<div class="row" style="margin-top:6px">📓 ${L_.length} entries · ${deer} deer seen · ${harv} harvest${harv === 1 ? "" : "s"}</div>`;
+}
+function windStats(log) {
+  const by = {};
+  log.forEach(e => { if (!e.wind) return; const b = by[e.wind] || (by[e.wind] = { n:0, deer:0, bucks:0 }); b.n++; b.deer += (e.bucks || 0) + (e.does || 0); b.bucks += e.bucks || 0; });
+  const rows = DIRS.filter(d => by[d]).map(d => ({ d, ...by[d], avg:by[d].deer / by[d].n }));
+  if (!rows.length) return "";
+  const max = Math.max(...rows.map(r => r.avg), 1);
+  return `<div style="margin-top:10px;font-weight:700">Deer seen by wind</div><table class="windTbl">
+    ${rows.sort((a, b) => b.avg - a.avg).map(r => `<tr><td style="width:34px"><b>${r.d}</b></td>
+      <td><div class="bar" style="width:${Math.max(4, r.avg / max * 100)}%"></div></td>
+      <td style="width:120px;text-align:right">${r.avg.toFixed(1)}/sit · ${r.bucks} bucks · ${r.n} sits</td></tr>`).join("")}</table>`;
+}
+function showLog(p) {
+  p.log = p.log || [];
+  let kind = "sit", bucks = 0, does = 0;
+  const L_ = p.log, deer = L_.reduce((a, e) => a + (e.bucks || 0) + (e.does || 0), 0);
+  const kinds = { sit:"🪑 Sit", sighting:"👀 Sighting", harvest:"🎯 Harvest" };
+  openSheet("logSheet", `
+    <h2>📓 ${esc(p.name || (p.type === "camera" ? "Trail camera" : "Deer stand"))}</h2>
+    <div class="stat"><div><b>${L_.length}</b>entries</div><div><b>${deer}</b>deer seen</div><div><b>${L_.filter(e => e.kind === "harvest").length}</b>harvests</div></div>
+    <div class="seg" id="lKind">${Object.entries(kinds).map(([k, v]) => `<button data-k="${k}">${v}</button>`).join("")}</div>
+    <div style="display:flex;gap:16px">
+      <div><label>Bucks</label><div class="cnt"><button data-c="b-">−</button><span id="lB">0</span><button data-c="b+">+</button></div></div>
+      <div><label>Does / fawns</label><div class="cnt"><button data-c="d-">−</button><span id="lD">0</span><button data-c="d+">+</button></div></div>
+    </div>
+    <input id="lNotes" placeholder="Notes (e.g. 8-pt chasing does at 7:40, came from the north)">
+    <div class="row" style="font-size:12px;opacity:.75">Wind and temperature are saved automatically${wind ? `: ${toDir(wind.dir)} ${Math.round(wind.speed)} mph` : " when available"}.</div>
+    <div class="actions"><button class="primary" id="lAdd">Add entry</button><button class="ghost" id="lBack">Back</button></div>
+    ${windStats(L_)}
+    <div class="logList">${L_.slice().sort((a, b) => b.t - a.t).map(e => `<div>
+      <span><b>${kinds[e.kind] || e.kind}</b> · ${new Date(e.t).toLocaleDateString([], { month:"short", day:"numeric" })} ${hm(new Date(e.t))}<br>
+      ${e.bucks || 0} bucks, ${e.does || 0} does${e.wind ? ` · ${e.wind} ${e.speed ?? ""} mph` : ""}${e.temp != null ? ` · ${e.temp}°` : ""}
+      ${e.notes ? `<br><span style="opacity:.85">${esc(e.notes)}</span>` : ""}</span>
+      <button class="del" data-id="${e.id}" aria-label="Delete entry">🗑</button></div>`).join("") || "<div>No entries yet.</div>"}</div>`);
+  const sync = () => {
+    document.querySelectorAll("#lKind button").forEach(b => b.classList.toggle("sel", b.dataset.k === kind));
+    document.getElementById("lB").textContent = bucks; document.getElementById("lD").textContent = does;
+  };
+  document.querySelectorAll("#lKind button").forEach(b => b.onclick = () => { kind = b.dataset.k; sync(); });
+  document.querySelectorAll(".cnt button").forEach(b => b.onclick = () => {
+    const c = b.dataset.c;
+    if (c === "b+") bucks++; if (c === "b-") bucks = Math.max(0, bucks - 1);
+    if (c === "d+") does++;  if (c === "d-") does = Math.max(0, does - 1); sync();
+  });
+  sync();
+  document.getElementById("lAdd").onclick = () => {
+    const tempTxt = (document.getElementById("windText").textContent.match(/(-?\d+)°/) || [])[1];
+    p.log.push({ id:Date.now().toString(36), t:Date.now(), kind, bucks, does, notes:document.getElementById("lNotes").value.trim(),
+      wind:wind ? toDir(wind.dir) : null, speed:wind ? Math.round(wind.speed) : null, temp:tempTxt != null ? +tempTxt : null });
+    savePins(); cloudSave(p); showLog(p);
+  };
+  document.getElementById("lBack").onclick = () => showPin(p.id);
+  document.querySelectorAll(".logList .del").forEach(b => b.onclick = () => {
+    if (!confirm("Delete this entry?")) return;
+    p.log = p.log.filter(e => e.id !== b.dataset.id); savePins(); cloudSave(p); showLog(p);
+  });
+}
+
+// ---------- Offline maps ----------
+// sw.js caches the app and every map tile you view. "Save this area" also downloads
+// satellite + topo tiles and the property lines for the area on screen, for use with no signal.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(err => console.warn("SW", err));
+const TILE_URLS = [
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+];
+const AREAS = "huntmap.offline.v1";
+let areas = []; try { areas = JSON.parse(localStorage.getItem(AREAS) || "[]"); } catch (e) {}
+const saveAreas = () => { try { localStorage.setItem(AREAS, JSON.stringify(areas)); } catch (e) {} };
+let offBusy = false;
+
+function tilesFor(b, z) {
+  const lon2x = lo => Math.floor((lo + 180) / 360 * 2 ** z);
+  const lat2y = la => { const r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+  const out = [];
+  for (let x = lon2x(b.getWest()); x <= lon2x(b.getEast()); x++)
+    for (let y = lat2y(b.getNorth()); y <= lat2y(b.getSouth()); y++) out.push([z, x, y]);
+  return out;
+}
+function planArea() {
+  const b = map.getBounds(), zs = [];
+  for (let z = 12; z <= 18; z++) zs.push(z);
+  const tiles = zs.flatMap(z => tilesFor(b, z));
+  return { b, tiles, count:tiles.length * TILE_URLS.length };
+}
+async function fetchParcels(b) {
+  const feats = []; let offset = 0;
+  for (let page = 0; page < 20; page++) {
+    const q = new URLSearchParams({ f:"geojson", where:"1=1", outSR:"4326", inSR:"4326", geometryType:"esriGeometryEnvelope",
+      geometry:[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(","), spatialRel:"esriSpatialRelIntersects",
+      outFields:"OBJECTID,PARCELID,OWNERNME1,OWNERNME2,SITEADRESS,PLACENAME,CONAME,GISACRES,ASSDACRES,DEEDACRES",
+      resultOffset:String(offset), resultRecordCount:"1000", geometryPrecision:"6" });
+    const r = await fetch(PARCELS_URL + "/query?" + q); const j = await r.json();
+    const f = j.features || []; feats.push(...f); offset += f.length;
+    if (f.length < 1000 && !(j.properties && j.properties.exceededTransferLimit) && !j.exceededTransferLimit) break;
+  }
+  return { type:"FeatureCollection", features:feats };
+}
+async function saveArea(name) {
+  const plan = planArea(); offBusy = true;
+  const cache = await caches.open("huntmap-tiles-v1");
+  const prog = t => { const el = document.getElementById("offProg"); if (el) el.textContent = t; };
+  let done = 0, failed = 0;
+  const jobs = plan.tiles.flatMap(([z, x, y]) => TILE_URLS.map(u => u.replace("{z}", z).replace("{x}", x).replace("{y}", y)));
+  const worker = async () => {
+    while (jobs.length && offBusy) {
+      const url = jobs.pop();
+      try { if (!(await cache.match(url))) { const r = await fetch(url, { mode:"cors" }); if (r.ok) await cache.put(url, r); else failed++; } }
+      catch (e) { failed++; }
+      done++; if (done % 20 === 0) prog(`Map tiles: ${done} / ${plan.count}`);
+    }
+  };
+  await Promise.all(Array.from({ length:6 }, worker));
+  if (!offBusy) { prog("Cancelled."); return; }
+  prog("Downloading property lines…");
+  let parcelsSaved = 0;
+  try {
+    const gj = await fetchParcels(plan.b);
+    const id = Date.now().toString(36);
+    await (await caches.open("huntmap-parcels-v1")).put(`/offline-parcels/${id}.json`, new Response(JSON.stringify(gj), { headers:{ "Content-Type":"application/json" } }));
+    parcelsSaved = gj.features.length;
+    areas.push({ id, name:name || `Area ${areas.length + 1}`, bounds:plan.b.toBBoxString(), tiles:plan.count, parcels:parcelsSaved, saved:Date.now() });
+    saveAreas();
+  } catch (e) { prog("Map saved, but property lines failed to download. Try again with better signal."); offBusy = false; return; }
+  offBusy = false;
+  showOffline(`✅ Saved: ${plan.count - failed} map tiles and ${parcelsSaved} property parcels.`);
+}
+function showOffline(msg) {
+  const plan = planArea(), tooBig = plan.count > 6000;
+  openSheet("offSheet", `
+    <h2>⬇️ Offline maps</h2>
+    <div class="row">Save the area on screen so the map, property lines and owners work with no signal. Your pins, log and sun times work offline already.</div>
+    ${msg ? `<div class="row" style="margin-top:6px"><b>${msg}</b></div>` : ""}
+    <div class="row" style="margin-top:8px">This view: about <b>${plan.count}</b> tiles (~${Math.round(plan.count * 0.02)} MB)${tooBig ? " · <span style='color:#ffb3ad'>too big, zoom in to a smaller area</span>" : ""}</div>
+    <input id="offName" placeholder="Name this area (e.g. Dad's 80 in Waupaca)">
+    <div class="actions"><button class="primary" id="offSave" ${tooBig ? "disabled style='opacity:.5'" : ""}>Save this area</button></div>
+    <div class="row" id="offProg" style="margin-top:6px;font-size:13px"></div>
+    <div style="margin-top:12px;font-weight:700">Saved areas</div>
+    <div class="logList">${areas.map(a => `<div><span><b>${esc(a.name)}</b><br>${a.parcels} parcels · ${new Date(a.saved).toLocaleDateString()}</span>
+      <span><button class="ghost" data-go="${a.id}" style="padding:6px 10px;border-radius:8px;border:none">Go</button>
+      <button class="del" data-rm="${a.id}">🗑</button></span></div>`).join("") || "<div>None yet. Save one before you head out.</div>"}</div>`);
+  document.getElementById("offSave").onclick = () => {
+    if (offBusy) { offBusy = false; return; }
+    if (tooBig) return;
+    document.getElementById("offSave").textContent = "Cancel";
+    saveArea(document.getElementById("offName").value.trim());
+  };
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
+    const a = areas.find(x => x.id === b.dataset.go); const [w, s_, e, n] = a.bounds.split(",").map(Number);
+    closeSheets(); map.fitBounds([[s_, w], [n, e]]);
+  });
+  document.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    if (!confirm("Remove this saved area?")) return;
+    try { await (await caches.open("huntmap-parcels-v1")).delete(`/offline-parcels/${b.dataset.rm}.json`); } catch (e) {}
+    areas = areas.filter(x => x.id !== b.dataset.rm); saveAreas(); loadOfflineParcels(); showOffline();
+  });
+}
+document.getElementById("offBtn").onclick = () => document.getElementById("offSheet").style.display === "block" ? closeSheets() : showOffline();
+
+// When there's no signal, draw the saved property lines instead of the live ones.
+let offlineLayer = null;
+async function loadOfflineParcels() {
+  if (offlineLayer) { map.removeLayer(offlineLayer); offlineLayer = null; }
+  if (navigator.onLine || !areas.length || !window.caches) { document.getElementById("offBadge").style.display = "none"; return; }
+  const cache = await caches.open("huntmap-parcels-v1"); const feats = [];
+  for (const a of areas) { const r = await cache.match(`/offline-parcels/${a.id}.json`); if (r) feats.push(...(await r.json()).features); }
+  offlineLayer = L.geoJSON({ type:"FeatureCollection", features:feats }, {
+    style: f => isPublicish(f.properties) ? pubStyle : baseStyle,
+    onEachFeature: (f, layer) => layer.on("click", e => { L.DomEvent.stopPropagation(e); parcels.fire("click", { layer, latlng:e.latlng }); })
+  }).addTo(map);
+  document.getElementById("offBadge").style.display = "block";
+}
+window.addEventListener("online", loadOfflineParcels);
+window.addEventListener("offline", loadOfflineParcels);
+loadOfflineParcels();
+
+// ---------- Shared camp: you and your hunting partners see the same pins ----------
+// Paste your Firebase web config here (see SETUP.md). Leave as null to keep pins on this phone only.
+const FIREBASE_CONFIG = null;
+
+let db = null, campCode = null, unsub = null, myUid = null;
+try { campCode = localStorage.getItem("huntmap.camp") || null; } catch (e) {}
+const campBtn = document.getElementById("campBtn");
+
+function cleanPin(p) {
+  return { type:p.type, name:p.name || "", notes:p.notes || "", goodWinds:p.goodWinds || [], lat:p.lat, lng:p.lng, log:p.log || [], updated:Date.now() };
+}
+function pinCol() { return db.collection("camps").doc(campCode).collection("pins"); }
+function cloudSave(p) { if (db && campCode && myUid) pinCol().doc(p.id).set(cleanPin(p)).catch(err => console.warn(err)); }
+function cloudDelete(id) { if (db && campCode && myUid) pinCol().doc(id).delete().catch(err => console.warn(err)); }
+
+function listenCamp() {
+  if (unsub) { unsub(); unsub = null; }
+  campBtn.classList.toggle("on", !!campCode);
+  if (!db || !campCode || !myUid) return;
+  unsub = pinCol().onSnapshot(snap => {
+    const incoming = snap.docs.map(d => Object.assign({ id:d.id }, d.data()));
+    const ids = new Set(incoming.map(p => p.id));
+    Object.keys(markers).forEach(id => { if (!ids.has(id)) { pinLayer.removeLayer(markers[id]); delete markers[id]; } });
+    pins = incoming; savePins(); pins.forEach(drawPin);
+  }, err => { console.warn(err); alert("Couldn't sync camp pins: " + err.message); });
+}
+async function joinCamp(code, uploadLocal) {
+  campCode = code.trim().toUpperCase();
+  try { localStorage.setItem("huntmap.camp", campCode); } catch (e) {}
+  if (uploadLocal) pins.forEach(cloudSave); // bring the pins already on this phone into the camp
+  listenCamp(); showCamp();
+}
+function leaveCamp() {
+  if (!confirm("Leave this camp? Its pins will disappear from this phone (they stay in the camp).")) return;
+  if (unsub) { unsub(); unsub = null; }
+  campCode = null; try { localStorage.removeItem("huntmap.camp"); } catch (e) {}
+  Object.keys(markers).forEach(id => pinLayer.removeLayer(markers[id]));
+  Object.keys(markers).forEach(id => delete markers[id]);
+  pins = []; savePins(); campBtn.classList.remove("on"); showCamp();
+}
+function newCode() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = "";
+  const r = crypto.getRandomValues(new Uint32Array(10)); r.forEach(n => c += A[n % A.length]); return c;
+}
+function showCamp() {
+  if (!FIREBASE_CONFIG) {
+    openSheet("campSheet", `<h2>👥 Shared camp</h2><div class="row">Sharing isn't switched on yet. Right now your pins are saved on this phone only.</div>
+      <div class="row" style="margin-top:6px;font-size:13px;opacity:.8">To share stands and cameras with your hunting partners, follow SETUP.md to add a free Firebase project.</div>`);
+    return;
+  }
+  if (!myUid) { openSheet("campSheet", `<h2>👥 Shared camp</h2><div class="row">Connecting…</div>`); return; }
+  if (campCode) {
+    openSheet("campSheet", `<h2>👥 Shared camp</h2><div class="row">Everyone in this camp sees and edits the same stands and cameras.</div>
+      <div class="code">${esc(campCode)}</div><div class="row" style="text-align:center;font-size:13px;opacity:.8">Give this code to your hunting partner. Keep it private: anyone with it can see your spots.</div>
+      <div class="actions"><button class="primary" id="cShare">Share code</button><button class="danger" id="cLeave">Leave</button></div>`);
+    document.getElementById("cShare").onclick = () => {
+      const t = `Join my hunt camp in the hunt map. Tap 👥 and enter code: ${campCode}`;
+      if (navigator.share) navigator.share({ text:t, url:location.href }).catch(() => {});
+      else { navigator.clipboard?.writeText(campCode); alert("Code copied"); }
+    };
+    document.getElementById("cLeave").onclick = leaveCamp;
+  } else {
+    openSheet("campSheet", `<h2>👥 Shared camp</h2><div class="row">Start a camp and share its code, or join your partner's camp.</div>
+      <div class="actions"><button class="primary" id="cNew">Start a camp</button></div>
+      <label style="display:block;margin-top:12px">Join with a code</label><input id="cCode" placeholder="e.g. K7QM2X9PTA" autocapitalize="characters">
+      <div class="actions"><button class="ghost" id="cJoin">Join camp</button></div>`);
+    document.getElementById("cNew").onclick = () => joinCamp(newCode(), true);
+    document.getElementById("cJoin").onclick = () => {
+      const c = document.getElementById("cCode").value.trim();
+      if (c.length < 8) { alert("That code looks too short."); return; }
+      joinCamp(c, confirm("Also add the pins already on this phone to the camp?"));
+    };
+  }
+}
+campBtn.onclick = () => document.getElementById("campSheet").style.display === "block" ? closeSheets() : showCamp();
+
+if (FIREBASE_CONFIG && window.firebase) {
+  try {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore();
+    db.enablePersistence({ synchronizeTabs:true }).catch(() => {}); // keeps working with weak signal, syncs later
+    firebase.auth().onAuthStateChanged(u => { myUid = u ? u.uid : null; if (u) listenCamp(); });
+    firebase.auth().signInAnonymously().catch(err => console.warn(err));
+  } catch (err) { console.warn("Firebase setup failed", err); }
+}
+campBtn.classList.toggle("on", !!campCode && !!FIREBASE_CONFIG);
+</script>
+</body>
+</html>
