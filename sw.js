@@ -1,5 +1,5 @@
 // Hunt Map service worker: lets the app open and show saved maps with no signal.
-const SHELL = "huntmap-shell-v3";
+const SHELL = "huntmap-shell-v4";
 const TILES = "huntmap-tiles-v1";
 const PARCELS = "huntmap-parcels-v1";
 const SHELL_FILES = [

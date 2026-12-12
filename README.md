@@ -7,13 +7,17 @@ A free hunting map for Wisconsin that runs on your phone. It shows property line
 ## Features
 
 - **Property lines and owners**: Wisconsin's statewide parcel map shown over satellite or topo maps. Touching parcels with the same owner are merged into one outline. Tap it to see the owner, total acreage, number of parcels, addresses and county. Land that looks public (DNR, county, federal, town) is outlined in green. Lines appear once you zoom in.
-- **Stands and trail cameras**: tap **＋** or press and hold on the map to drop a pin. Each pin has a name, notes, the winds that suit it, a directions link, and options to edit, move or delete it.
-- **Wind**: shows the current wind direction, speed and temperature, plus a 12-hour outlook. Each stand gets a green ring when the wind is right and a red ring when it's wrong, and tapping a stand draws a scent cone. Use 🌬️ to turn the wind layer on or off.
-- **Weather (⛅)**: forecast for today and tomorrow with highs and lows, rain and snow, wind and gusts, and an hour-by-hour list.
+- **Stands and trail cameras**: tap the orange **＋** in the bottom bar or press and hold on the map to drop a pin. Each pin has a name, notes, the winds that suit it, a directions link, and options to edit, move or delete it.
+- **Wind**: shows the current wind direction, speed and temperature, plus a 12-hour outlook. Each stand gets a green ring when the wind is right and a red ring when it's wrong, and tapping a stand draws a scent cone. You can turn the wind layer (and the property lines) on or off under **Layers**.
+- **Weather**: forecast for today and tomorrow with highs and lows, rain and snow, wind and gusts, and an hour-by-hour list.
 - **Legal shooting hours, sun and moon**: shows whether shooting is legal right now, plus sunrise, sunset, moon phase and moonrise/moonset. These are calculated on the phone, so they work offline.
-- **Stand log (📓)**: log sits, sightings and harvests with buck and doe counts and notes. The wind and temperature are saved with each entry, and the log shows which winds produce the most deer at each stand.
-- **Offline maps (⬇️)**: save an area so the map, property lines and owners work without signal.
-- **Shared camp (👥)**: an optional feature where you and your hunting partners see and edit the same stands and log. It needs a free Firebase project. See [SETUP.md](SETUP.md).
+- **Stand log**: tap a stand or camera, then **Log**, to log sits, sightings and harvests with buck and doe counts and notes. The wind and temperature are saved with each entry, and the log shows which winds produce the most deer at each stand.
+- **Offline maps** (**Offline** tab): save an area so the map, property lines and owners work without signal.
+- **Shared camp** (**Camp** tab): an optional feature where you and your hunting partners see and edit the same stands and log. It needs a free Firebase project. See [SETUP.md](SETUP.md).
+
+## Layout
+
+The top bar shows the wind and whether it's legal to shoot right now. Tap it for the 12-hour wind outlook. The bottom bar has **Layers** (satellite or topo, plus overlays), **Weather**, the orange **＋** to drop a pin, **Camp** and **Offline**. The arrow button above the bar centers the map on you.
 
 ## Install on your phone
 

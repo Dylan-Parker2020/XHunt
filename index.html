@@ -11,98 +11,169 @@
 <meta name="theme-color" content="#1f2a1c">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  :root { --bg:#1f2a1c; --fg:#f4f1e8; --accent:#ff8c1a; --card:rgba(31,42,28,.95); --good:#3ddc84; --bad:#ff5a4f; }
-  html,body { margin:0; height:100%; background:var(--bg); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; color:var(--fg); }
+  :root {
+    --bg:#101410; --fg:#f2efe6; --muted:#a8ad9f; --accent:#ff8c1a; --accent-ink:#1d1206;
+    --card:rgba(18,22,17,.88); --card-solid:#171c16; --field:#0d110c; --line:rgba(255,255,255,.09);
+    --good:#3ddc84; --bad:#ff5a4f; --r:16px; --bar:64px;
+    --safe-b:env(safe-area-inset-bottom); --safe-t:env(safe-area-inset-top);
+  }
+  * { -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; -webkit-font-smoothing:antialiased; }
   #map { position:absolute; inset:0; }
-  .btn { position:absolute; z-index:1000; background:var(--card); color:var(--fg); border:none; border-radius:12px;
-         width:52px; height:52px; font-size:22px; box-shadow:0 2px 8px rgba(0,0,0,.4); cursor:pointer; }
-  .btn.on { background:var(--accent); color:#1f2a1c; }
-  #locate { right:14px; bottom:calc(env(safe-area-inset-bottom) + 150px); }
-  #layers { right:14px; bottom:calc(env(safe-area-inset-bottom) + 210px); font-size:13px; font-weight:700; }
-  #addPin { right:14px; bottom:calc(env(safe-area-inset-bottom) + 270px); font-size:26px; }
-  #windToggle { right:14px; bottom:calc(env(safe-area-inset-bottom) + 330px); font-size:22px; }
-  #wind.hidden { display:none; }
-  #campBtn { right:14px; bottom:calc(env(safe-area-inset-bottom) + 450px); font-size:22px; }
-  #campBtn.on { background:var(--good); }
-  .code { font-size:28px; font-weight:800; letter-spacing:3px; color:var(--accent); text-align:center; margin:8px 0; }
-  #offBtn { left:14px; bottom:calc(env(safe-area-inset-bottom) + 150px); font-size:22px; }
-  #offBadge { position:absolute; z-index:1000; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 160px);
-              background:#5a1f1c; color:#ffd8d4; padding:6px 12px; border-radius:16px; font-size:13px; display:none; }
-  #legal { font-size:12px; margin-top:2px; opacity:.9; }
+  button { font-family:inherit; cursor:pointer; }
+  svg.i { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .glass { background:var(--card); -webkit-backdrop-filter:blur(14px) saturate(140%); backdrop-filter:blur(14px) saturate(140%);
+           box-shadow:0 6px 24px rgba(0,0,0,.35); border:1px solid var(--line); }
+
+  /* ---- top status pill: wind + legal hours ---- */
+  #wind { position:absolute; z-index:1000; top:calc(var(--safe-t) + 10px); left:50%; transform:translateX(-50%);
+          border-radius:999px; padding:7px 14px; font-size:13px; white-space:nowrap; display:flex; align-items:center; gap:10px; }
+  #wind .big { display:flex; align-items:center; gap:6px; font-weight:650; font-size:14px; }
+  #wind .arrow { display:inline-block; font-size:16px; transition:transform .4s; color:#8fd0ff; }
+  #legal { font-size:12.5px; padding-left:10px; border-left:1px solid var(--line); }
   #legal.open { color:var(--good); } #legal.closed { color:#ffb3ad; }
-  .sunBox { background:#111a10; border-radius:10px; padding:8px 10px; margin:0 0 10px; font-size:14px; line-height:1.6; }
+  #wind .hours { display:none; }
+  #wind.open { border-radius:var(--r); flex-direction:column; align-items:flex-start; gap:6px; }
+  #wind.open #legal { border-left:none; padding-left:0; }
+  #wind.open .hours { display:block; font-size:12px; line-height:1.65; color:var(--muted); }
+  #wind.open .hours b { color:var(--fg); }
+  #wind.hidden .big, #wind.hidden .hours { display:none; }
+  #wind.hidden #legal { border-left:none; padding-left:0; }
+
+  #hint { position:absolute; z-index:999; top:calc(var(--safe-t) + 56px); left:50%; transform:translateX(-50%);
+          padding:6px 12px; border-radius:999px; font-size:12.5px; color:var(--muted); white-space:nowrap; }
+  #offBadge { position:absolute; z-index:1000; left:50%; transform:translateX(-50%); top:calc(var(--safe-t) + 56px);
+              background:#4a1d1a; color:#ffd8d4; padding:6px 12px; border-radius:999px; font-size:12.5px; display:none; }
+
+  /* ---- bottom tab bar ---- */
+  #tabbar { position:absolute; z-index:1002; left:0; right:0; bottom:0; height:calc(var(--bar) + var(--safe-b)); padding-bottom:var(--safe-b);
+            display:grid; grid-template-columns:repeat(5,1fr); align-items:center; border-radius:20px 20px 0 0; border-bottom:none; }
+  .tab { background:none; border:none; color:var(--muted); display:flex; flex-direction:column; align-items:center; gap:3px;
+         font-size:10.5px; font-weight:600; letter-spacing:.2px; padding:6px 0; }
+  .tab.on { color:var(--accent); }
+  .tab:active { opacity:.6; }
+  #campBtn.on { color:var(--good); }
+  #addPin { justify-self:center; width:54px; height:54px; border-radius:50%; background:var(--accent); color:var(--accent-ink);
+            display:flex; align-items:center; justify-content:center; border:none; margin-top:-22px;
+            box-shadow:0 6px 18px rgba(255,140,26,.45), 0 0 0 4px var(--bg); transition:transform .15s; }
+  #addPin svg.i { width:26px; height:26px; stroke-width:2.4; }
+  #addPin.on { background:#fff; transform:rotate(45deg); }
+
+  /* ---- floating locate button ---- */
+  #locate { position:absolute; z-index:1000; right:14px; bottom:calc(var(--bar) + var(--safe-b) + 14px);
+            width:46px; height:46px; border-radius:50%; color:var(--fg); display:flex; align-items:center; justify-content:center; }
+  #locate:active { transform:scale(.94); }
+  body.sheet-open #locate { display:none; }
+
+  /* ---- bottom sheets ---- */
+  .sheet { position:absolute; z-index:1001; left:8px; right:8px; bottom:calc(var(--bar) + var(--safe-b) + 8px);
+           border-radius:var(--r); padding:18px 16px 16px; font-size:15px; line-height:1.45;
+           display:none; max-height:62vh; overflow:auto; overscroll-behavior:contain; animation:up .18s ease-out; }
+  .sheet::before { content:""; position:absolute; top:7px; left:50%; width:36px; height:4px; margin-left:-18px; border-radius:2px; background:rgba(255,255,255,.18); }
+  @keyframes up { from { transform:translateY(12px); opacity:0; } to { transform:none; opacity:1; } }
+  .sheet h2 { margin:0 34px 6px 0; font-size:17px; font-weight:700; color:var(--fg); }
+  .sheet h3 { margin:14px 0 6px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
+  .sheet .row { color:#dcd9cf; margin:2px 0; }
+  .sheet .close { position:absolute; top:12px; right:12px; width:28px; height:28px; border-radius:50%; border:none;
+                  background:rgba(255,255,255,.1); color:var(--fg); font-size:17px; line-height:28px; padding:0; }
+  .sheet label { display:block; font-size:12.5px; color:var(--muted); margin-top:6px; }
+  .sheet input, .sheet textarea { width:100%; box-sizing:border-box; font-size:16px; padding:10px 12px; border-radius:10px;
+                  border:1px solid var(--line); background:var(--field); color:var(--fg); margin:5px 0 8px; outline:none; }
+  .sheet input:focus, .sheet textarea:focus { border-color:var(--accent); }
+  .seg, .wxTabs { display:flex; gap:4px; margin:6px 0 10px; padding:3px; background:var(--field); border-radius:11px; }
+  .seg button, .wxTabs button { flex:1; padding:8px 0; border-radius:8px; border:none; background:none; color:var(--muted); font-size:14px; font-weight:600; }
+  .seg button.sel, .wxTabs button.sel { background:#2b3329; color:var(--fg); box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .dirs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:6px 0 10px; }
+  .dirs button { padding:9px 0; border-radius:9px; border:1px solid var(--line); background:var(--field); color:var(--muted); font-size:14px; font-weight:600; }
+  .dirs button.sel { background:rgba(255,140,26,.16); border-color:var(--accent); color:var(--accent); }
+  .actions { display:flex; gap:8px; margin-top:10px; }
+  .actions button { flex:1; padding:12px; border-radius:12px; border:none; font-size:15px; font-weight:650; }
+  .primary { background:var(--accent); color:var(--accent-ink); }
+  .danger { background:rgba(255,90,79,.14); color:#ff8a80; }
+  .ghost { background:rgba(255,255,255,.08); color:var(--fg); }
+  .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12.5px; font-weight:700; margin:2px 0 4px; }
+  .badge.good { background:rgba(61,220,132,.16); color:var(--good); } .badge.bad { background:rgba(255,90,79,.16); color:#ff8a80; }
+  .code { font-size:28px; font-weight:800; letter-spacing:4px; color:var(--accent); text-align:center; margin:10px 0; font-variant-numeric:tabular-nums; }
+
+  /* settings-style rows (layers sheet) */
+  .opt { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 2px; border-bottom:1px solid var(--line); }
+  .opt:last-child { border-bottom:none; }
+  .opt .t { font-weight:600; } .opt .s { font-size:12.5px; color:var(--muted); }
+  .switch { position:relative; width:46px; height:28px; border-radius:999px; border:none; background:#3a4038; flex:none; transition:background .2s; padding:0; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .switch.on { background:var(--good); } .switch.on::after { transform:translateX(18px); }
+  .chev { background:none; border:none; color:var(--muted); font-size:22px; }
+  .basemaps { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:4px 0 6px; }
+  .basemaps button { border:2px solid transparent; border-radius:12px; padding:0; overflow:hidden; background:var(--field); color:var(--fg); font-size:13px; font-weight:600; }
+  .basemaps button.sel { border-color:var(--accent); }
+  .basemaps .sw { height:58px; background-size:cover; background-position:center; }
+  .basemaps span { display:block; padding:7px 0; }
+
+  /* data blocks */
+  .sunBox { background:var(--field); border-radius:12px; padding:10px 12px; margin:0 0 10px; font-size:14px; line-height:1.65; }
   .sunBox b { color:var(--accent); }
+  .wxTop { display:flex; align-items:center; gap:12px; margin:4px 0 8px; }
+  .wxTop .ico { font-size:40px; } .wxTop .hi { font-size:26px; font-weight:700; }
+  .wxGrid { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:13.5px; margin-bottom:10px; color:#dcd9cf; }
+  .wxHours { font-size:13px; }
+  .wxHours div { display:grid; grid-template-columns:50px 26px 40px 1fr 44px; gap:4px; padding:7px 0; border-top:1px solid var(--line); align-items:center; }
   .logList { font-size:13px; margin-top:8px; }
-  .logList > div { padding:6px 0; border-bottom:1px solid #2c3829; display:flex; justify-content:space-between; gap:8px; }
-  .logList .del { background:none; border:none; color:#ff8a80; font-size:16px; }
+  .logList > div { padding:9px 0; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+  .logList .del { background:none; border:none; color:#ff8a80; font-size:15px; padding:2px 4px; }
   .stat { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; text-align:center; margin:8px 0; }
-  .stat div { background:#111a10; border-radius:8px; padding:6px 0; } .stat b { display:block; font-size:20px; color:var(--accent); }
-  .windTbl { width:100%; font-size:13px; border-collapse:collapse; margin-top:6px; }
-  .windTbl td { padding:3px 4px; border-bottom:1px solid #2c3829; }
-  .bar { height:8px; background:var(--good); border-radius:4px; }
-  .cnt { display:flex; align-items:center; gap:8px; margin:4px 0 8px; }
-  .cnt button { width:40px; height:40px; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); font-size:20px; }
-  .cnt span { min-width:28px; text-align:center; font-size:18px; font-weight:700; }
-  #wxBtn { right:14px; bottom:calc(env(safe-area-inset-bottom) + 390px); font-size:22px; }
-  .wxTabs { display:flex; gap:6px; margin:6px 0 10px; }
-  .wxTabs button { flex:1; padding:9px 0; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); font-size:15px; }
-  .wxTabs button.sel { background:var(--accent); color:#1f2a1c; border-color:var(--accent); font-weight:700; }
-  .wxTop { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
-  .wxTop .ico { font-size:40px; }
-  .wxTop .hi { font-size:26px; font-weight:700; }
-  .wxGrid { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; font-size:14px; margin-bottom:10px; }
-  .wxHours { font-size:13px; border-top:1px solid #445; }
-  .wxHours div { display:grid; grid-template-columns:52px 28px 44px 1fr 44px; gap:4px; padding:4px 0; border-bottom:1px solid #2c3829; align-items:center; }
-  #hint { position:absolute; z-index:1000; top:calc(env(safe-area-inset-top) + 10px); left:50%; transform:translateX(-50%);
-          background:var(--card); padding:8px 14px; border-radius:20px; font-size:14px; white-space:nowrap; }
-  #wind { position:absolute; z-index:1000; top:calc(env(safe-area-inset-top) + 10px); left:10px;
-          background:var(--card); border-radius:14px; padding:8px 12px; font-size:13px; min-width:120px;
-          box-shadow:0 2px 8px rgba(0,0,0,.4); cursor:pointer; }
-  #wind .big { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:700; }
-  #wind .arrow { display:inline-block; font-size:22px; transition:transform .4s; color:#7cc8ff; }
-  #wind .hours { display:none; margin-top:6px; font-size:12px; line-height:1.6; }
-  #wind.open .hours { display:block; }
-  #hint.down { top:calc(env(safe-area-inset-top) + 62px); }
-  .sheet { position:absolute; z-index:1001; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px);
-           background:var(--card); border-radius:14px; padding:14px 16px; font-size:15px; line-height:1.4;
-           box-shadow:0 2px 10px rgba(0,0,0,.5); display:none; max-height:70vh; overflow:auto; }
-  .sheet h2 { margin:0 0 4px; font-size:18px; color:var(--accent); }
-  .sheet .row { opacity:.9; }
-  .sheet .close { position:absolute; top:6px; right:10px; background:none; border:none; color:var(--fg); font-size:24px; }
-  .sheet input, .sheet textarea { width:100%; box-sizing:border-box; font-size:16px; padding:8px; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); margin:4px 0 8px; }
-  .seg { display:flex; gap:6px; margin:4px 0 10px; }
-  .seg button, .dirs button { flex:1; padding:9px 0; border-radius:8px; border:1px solid #556; background:#111a10; color:var(--fg); font-size:15px; }
-  .seg button.sel, .dirs button.sel { background:var(--accent); color:#1f2a1c; border-color:var(--accent); font-weight:700; }
-  .dirs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:4px 0 10px; }
-  .actions { display:flex; gap:8px; margin-top:6px; }
-  .actions button { flex:1; padding:11px; border-radius:10px; border:none; font-size:16px; font-weight:700; }
-  .primary { background:var(--accent); color:#1f2a1c; }
-  .danger { background:#5a1f1c; color:#ffd8d4; }
-  .ghost { background:#33402e; color:var(--fg); }
-  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:13px; font-weight:700; margin-top:4px; }
-  .badge.good { background:var(--good); color:#0d2014; } .badge.bad { background:var(--bad); color:#2a0b08; }
-  .pin { font-size:24px; line-height:1; text-shadow:0 0 3px #000,0 0 6px #000; }
-  .leaflet-control-attribution { font-size:9px; }
+  .stat div { background:var(--field); border-radius:10px; padding:8px 0; font-size:12px; color:var(--muted); }
+  .stat b { display:block; font-size:20px; color:var(--fg); }
+  .windTbl { width:100%; font-size:12.5px; border-collapse:collapse; margin-top:6px; }
+  .windTbl td { padding:5px 4px; border-top:1px solid var(--line); }
+  .bar { height:7px; background:var(--good); border-radius:4px; }
+  .cnt { display:flex; align-items:center; gap:10px; margin:5px 0 8px; }
+  .cnt button { width:40px; height:40px; border-radius:10px; border:1px solid var(--line); background:var(--field); color:var(--fg); font-size:20px; }
+  .cnt span { min-width:24px; text-align:center; font-size:18px; font-weight:700; }
+
+  /* map pins */
+  .pin { width:30px !important; height:30px !important; border-radius:50% !important; background:var(--card-solid);
+         border:2px solid #fff; box-sizing:border-box; font-size:15px; line-height:1; box-shadow:0 2px 6px rgba(0,0,0,.5); }
+
+  /* leaflet chrome */
+  .leaflet-bottom { bottom:calc(var(--bar) + var(--safe-b)); }
+  .leaflet-control-attribution { font-size:8.5px; background:rgba(16,20,16,.55) !important; color:#9aa093 !important; border-radius:6px 0 0 0; }
+  .leaflet-control-attribution a { color:#c8ccbf !important; }
+  .leaflet-top.leaflet-right { top:calc(var(--safe-t) + 4px); }
+  .leaflet-bar a { background:var(--card-solid); color:var(--fg); border-color:var(--line); }
+  @media (pointer:coarse) { .leaflet-control-zoom { display:none; } }
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div id="wind"><div class="big"><span class="arrow" id="windArrow">↓</span><span id="windText">Wind…</span></div><div id="legal"></div><div class="hours" id="windHours"></div></div>
-<div id="hint">Zoom in to see property lines</div>
-<button id="campBtn" class="btn" aria-label="Shared hunting camp">👥</button>
-<button id="wxBtn" class="btn" aria-label="Weather forecast">⛅</button>
-<button id="windToggle" class="btn on" aria-label="Wind on or off">🌬️</button>
-<button id="addPin" class="btn" aria-label="Add stand or camera">＋</button>
-<button id="layers" class="btn" aria-label="Switch basemap">SAT</button>
-<button id="locate" class="btn" aria-label="Show my location">◎</button>
-<button id="offBtn" class="btn" aria-label="Offline maps">⬇️</button>
-<div id="offBadge">Offline: showing saved areas</div>
-<div id="info" class="sheet"><button class="close">×</button><div class="body"></div></div>
-<div id="pinSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
-<div id="campSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
-<div id="logSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
-<div id="offSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
-<div id="wxSheet" class="sheet"><button class="close">×</button><div class="body"></div></div>
+<div id="wind" class="glass"><div class="big"><span class="arrow" id="windArrow">↓</span><span id="windText">Wind…</span></div><div id="legal"></div><div class="hours" id="windHours"></div></div>
+<div id="hint" class="glass">Zoom in to see property lines</div>
+<div id="offBadge">Offline · showing saved areas</div>
+<button id="locate" class="glass" aria-label="Show my location"><svg class="i" viewBox="0 0 24 24"><path d="M3 11 21 3l-8 18-2-8-8-2Z"/></svg></button>
+<nav id="tabbar" class="glass">
+  <button id="layers" class="tab" aria-label="Map layers"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg><span>Layers</span></button>
+  <button id="wxBtn" class="tab" aria-label="Weather forecast"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v1.5M5.6 6.6l1 1M4 12H2.5"/><path d="M8.2 11.3A4 4 0 0 1 15.5 9"/><path d="M8 20h9a4 4 0 0 0 .6-7.95A5 5 0 0 0 8.1 13 3.5 3.5 0 0 0 8 20Z"/></svg><span>Weather</span></button>
+  <button id="addPin" aria-label="Add stand or camera"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="campBtn" class="tab" aria-label="Shared hunting camp"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg><span>Camp</span></button>
+  <button id="offBtn" class="tab" aria-label="Offline maps"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Offline</span></button>
+</nav>
+<div id="layersSheet" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body">
+  <h2>Map layers</h2>
+  <h3>Base map</h3>
+  <div class="basemaps">
+    <button data-base="sat"><div class="sw" style="background:linear-gradient(135deg,#3d4a2c,#26321e 45%,#4c5636 70%,#2c3a24)"></div><span>Satellite</span></button>
+    <button data-base="topo"><div class="sw" style="background:linear-gradient(135deg,#e8e4d4,#d7dcc0 50%,#c9d6b8 70%,#ece7d7)"></div><span>Topo</span></button>
+  </div>
+  <h3>Overlays</h3>
+  <div class="opt"><div><div class="t">Wind &amp; scent</div><div class="s">Wind readout, stand wind rings and scent cone</div></div><button id="windToggle" class="switch on" aria-label="Wind on or off"></button></div>
+  <div class="opt"><div><div class="t">Property lines</div><div class="s">Public land in green · tap a parcel for the owner</div></div><button id="parcelToggle" class="switch on" aria-label="Property lines on or off"></button></div>
+</div></div>
+<div id="info" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body"></div></div>
+<div id="pinSheet" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body"></div></div>
+<div id="campSheet" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body"></div></div>
+<div id="logSheet" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body"></div></div>
+<div id="offSheet" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body"></div></div>
+<div id="wxSheet" class="sheet glass"><button class="close" aria-label="Close">✕</button><div class="body"></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
@@ -130,7 +201,7 @@ const topo = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/W
 let onSat = true; satellite.addTo(map);
 document.getElementById("layers").onclick = () => {
   if (onSat) { map.removeLayer(satellite); topo.addTo(map); } else { map.removeLayer(topo); satellite.addTo(map); }
-  onSat = !onSat; document.getElementById("layers").textContent = onSat ? "SAT" : "TOPO";
+  onSat = !onSat;
 };
 
 const baseStyle = { color:"#2e2e2e", opacity:0.95, weight:2.4, fill:true, fillColor:"#2e2e2e", fillOpacity:0.02 };
@@ -244,20 +315,21 @@ function onOwnerClick(layer, latlng) {
      <div class="row" style="font-size:12px;opacity:.7">Parcel${p._ids.length > 1 ? "s" : ""} ${esc(ids || "—")}</div>`);
 }
 
+let parcelsOn = true;
 function updateHint() {
   const h = document.getElementById("hint");
-  h.style.display = map.getZoom() < MIN_ZOOM ? "block" : "none";
+  h.style.display = (parcelsOn && map.getZoom() < MIN_ZOOM) ? "block" : "none";
 }
 map.on("zoomend", updateHint); updateHint();
 
 // ---------- Sheets ----------
 function openSheet(id, html) {
-  ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet"].forEach(s => document.getElementById(s).style.display = "none");
+  ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet","layersSheet"].forEach(s => document.getElementById(s).style.display = "none");
   const el = document.getElementById(id);
   el.querySelector(".body").innerHTML = html; el.style.display = "block";
 }
 function closeSheets() {
-  ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet"].forEach(s => document.getElementById(s).style.display = "none");
+  ["info","pinSheet","wxSheet","campSheet","logSheet","offSheet","layersSheet"].forEach(s => document.getElementById(s).style.display = "none");
   if (selected) { ownerLayer.resetStyle(selected); selected = null; }
   clearCone();
 }
@@ -336,7 +408,7 @@ function iconFor(p) {
   const ok = windOk(p);
   const ring = ok === null ? "" : `box-shadow:0 0 0 3px ${ok ? "#3ddc84" : "#ff5a4f"};border-radius:50%;`;
   return L.divIcon({ className:"", iconSize:[30,30], iconAnchor:[15,15],
-    html:`<div class="pin" style="${ring}width:30px;height:30px;display:flex;align-items:center;justify-content:center">${p.type === "camera" ? "📷" : "🦌"}</div>` });
+    html:`<div class="pin" style="${ring}display:flex;align-items:center;justify-content:center">${p.type === "camera" ? "📷" : "🦌"}</div>` });
 }
 function drawPin(p) {
   if (markers[p.id]) pinLayer.removeLayer(markers[p.id]);
@@ -784,6 +856,52 @@ if (FIREBASE_CONFIG && window.firebase) {
   } catch (err) { console.warn("Firebase setup failed", err); }
 }
 campBtn.classList.toggle("on", !!campCode && !!FIREBASE_CONFIG);
+</script>
+
+<script>
+// ---------- Interface: layers sheet, tab states ----------
+(function () {
+  const sheet = document.getElementById("layersSheet");
+  const baseBtns = sheet.querySelectorAll("[data-base]");
+  const syncBase = () => baseBtns.forEach(b => b.classList.toggle("sel", (b.dataset.base === "sat") === onSat));
+  function setBase(sat) {
+    if (sat === onSat) return;
+    if (sat) { map.removeLayer(topo); satellite.addTo(map); } else { map.removeLayer(satellite); topo.addTo(map); }
+    onSat = sat; syncBase();
+    try { localStorage.setItem("huntmap.base", sat ? "sat" : "topo"); } catch (e) {}
+  }
+  baseBtns.forEach(b => b.onclick = () => setBase(b.dataset.base === "sat"));
+  try { if (localStorage.getItem("huntmap.base") === "topo") setBase(false); } catch (e) {}
+  syncBase();
+
+  const pToggle = document.getElementById("parcelToggle");
+  pToggle.onclick = () => {
+    parcelsOn = !parcelsOn; pToggle.classList.toggle("on", parcelsOn);
+    if (parcelsOn) { ownerLayer.addTo(map); parcels.addTo(map); refreshOwners(); }
+    else { map.removeLayer(ownerLayer); map.removeLayer(parcels); }
+    updateHint();
+  };
+
+  const tabs = { layersSheet:"layers", wxSheet:"wxBtn", campSheet:"campBtn", offSheet:"offBtn" };
+  const layersBtn = document.getElementById("layers");
+  layersBtn.onclick = () => {
+    const open = sheet.style.display === "block";
+    closeSheets();
+    if (!open) sheet.style.display = "block";
+    syncTabs();
+  };
+  // light up the tab whose sheet is open
+  function syncTabs() {
+    document.body.classList.toggle("sheet-open", [...document.querySelectorAll(".sheet")].some(el => el.style.display === "block"));
+    Object.entries(tabs).forEach(([sid, bid]) => {
+      const b = document.getElementById(bid);
+      if (bid === "campBtn") b.classList.toggle("open", document.getElementById(sid).style.display === "block");
+      else b.classList.toggle("on", document.getElementById(sid).style.display === "block");
+    });
+  }
+  const mo = new MutationObserver(syncTabs);
+  document.querySelectorAll(".sheet").forEach(el => mo.observe(el, { attributes:true, attributeFilter:["style"] }));
+})();
 </script>
 </body>
 </html>
